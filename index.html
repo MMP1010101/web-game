@@ -1,0 +1,1755 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0">
+<title>ROOFTOP::LAN — Hidden Network Gateway</title>
+<style>
+/* ============================================
+   FONTS
+   ============================================ */
+@import url('https://fonts.googleapis.com/css2?family=Press+Start+2P&family=Share+Tech+Mono&family=Inter:wght@300;400;600&display=swap');
+
+/* ============================================
+   RESET & BASE
+   ============================================ */
+*, *::before, *::after { margin: 0; padding: 0; box-sizing: border-box; }
+html { scroll-behavior: smooth; }
+body {
+  background: #0a0a0f;
+  color: #c8d6e5;
+  font-family: 'Inter', sans-serif;
+  overflow-x: hidden;
+  cursor: default;
+}
+::-webkit-scrollbar { width: 6px; }
+::-webkit-scrollbar-track { background: #0a0a0f; }
+::-webkit-scrollbar-thumb { background: #00ff8855; border-radius: 3px; }
+
+/* ============================================
+   CRT & GLOBAL OVERLAYS
+   ============================================ */
+#crt-overlay {
+  position: fixed; inset: 0; z-index: 9999;
+  pointer-events: none;
+  background: repeating-linear-gradient(
+    0deg,
+    rgba(0,0,0,0.06) 0px,
+    rgba(0,0,0,0.06) 1px,
+    transparent 1px,
+    transparent 3px
+  );
+  mix-blend-mode: multiply;
+}
+#vignette {
+  position: fixed; inset: 0; z-index: 9998;
+  pointer-events: none;
+  background: radial-gradient(ellipse at center, transparent 50%, rgba(0,0,0,0.55) 100%);
+}
+#chromatic-layer {
+  position: fixed; inset: 0; z-index: 9997;
+  pointer-events: none;
+  opacity: 0;
+  transition: opacity 0.3s;
+}
+
+/* ============================================
+   SKY SCENE — HERO
+   ============================================ */
+#hero {
+  position: relative;
+  width: 100%;
+  height: 100vh;
+  min-height: 700px;
+  overflow: hidden;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+}
+
+/* Sky gradient */
+#sky {
+  position: absolute; inset: 0;
+  background: linear-gradient(
+    180deg,
+    #0d1b2a 0%,
+    #1b2838 15%,
+    #2a4a5e 30%,
+    #4a8a9e 50%,
+    #7ec8d8 65%,
+    #a8e6f0 78%,
+    #d0f4f8 88%,
+    #e8fcff 95%,
+    #f0ffff 100%
+  );
+}
+
+/* Distant haze */
+#haze {
+  position: absolute; bottom: 0; left: 0; right: 0;
+  height: 40%;
+  background: linear-gradient(0deg, rgba(160,220,230,0.3) 0%, transparent 100%);
+}
+
+/* Grid overlay for sky */
+#sky-grid {
+  position: absolute; inset: 0;
+  opacity: 0.04;
+  background:
+    repeating-linear-gradient(90deg, #00ff88 0px, transparent 1px, transparent 60px),
+    repeating-linear-gradient(0deg, #00ff88 0px, transparent 1px, transparent 60px);
+}
+
+/* ============================================
+   PIXEL SCENE CANVAS
+   ============================================ */
+#scene-canvas {
+  position: absolute; inset: 0;
+  width: 100%; height: 100%;
+  image-rendering: pixelated;
+}
+
+/* ============================================
+   SURVEILLANCE CAMERA (CSS + JS animated)
+   ============================================ */
+#camera-assembly {
+  position: fixed;
+  top: 120px;
+  right: 80px;
+  z-index: 100;
+  transition: transform 0.8s cubic-bezier(0.25, 0.46, 0.45, 0.94);
+  filter: drop-shadow(0 0 8px rgba(0,255,136,0.3));
+}
+#camera-assembly canvas {
+  image-rendering: pixelated;
+  width: 120px;
+  height: 100px;
+}
+
+/* Camera scan beam */
+#scan-beam {
+  position: fixed;
+  top: 0; left: 0;
+  width: 100%;
+  height: 3px;
+  background: linear-gradient(90deg, transparent, #00ff8833, #00ff8866, #00ff8833, transparent);
+  z-index: 90;
+  opacity: 0;
+  transform: translateY(0);
+  transition: opacity 0.5s;
+  pointer-events: none;
+}
+#scan-beam.active {
+  opacity: 1;
+  animation: scanMove 3s ease-in-out infinite;
+}
+@keyframes scanMove {
+  0% { transform: translateY(0vh); }
+  100% { transform: translateY(100vh); }
+}
+
+/* ============================================
+   HUD ELEMENTS
+   ============================================ */
+#hud-top {
+  position: fixed;
+  top: 16px; left: 20px; right: 20px;
+  z-index: 200;
+  display: flex;
+  justify-content: space-between;
+  align-items: flex-start;
+  pointer-events: none;
+  font-family: 'Share Tech Mono', monospace;
+  font-size: 11px;
+  color: #00ff88;
+}
+#hud-top > * { pointer-events: auto; }
+.hud-left, .hud-right {
+  display: flex;
+  flex-direction: column;
+  gap: 4px;
+}
+.hud-right { align-items: flex-end; }
+.hud-label {
+  opacity: 0.5;
+  font-size: 9px;
+  letter-spacing: 2px;
+  text-transform: uppercase;
+}
+.hearts {
+  display: flex; gap: 4px;
+  font-size: 10px;
+}
+.heart { color: #ff2d55; text-shadow: 0 0 6px #ff2d55; }
+.heart.empty { color: #331111; text-shadow: none; }
+
+#network-status {
+  font-family: 'Share Tech Mono', monospace;
+  font-size: 10px;
+  color: #00ff88;
+  display: flex;
+  align-items: center;
+  gap: 6px;
+}
+#network-status .dot {
+  width: 6px; height: 6px;
+  background: #00ff88;
+  border-radius: 50%;
+  box-shadow: 0 0 8px #00ff88;
+  animation: pulse 2s infinite;
+}
+@keyframes pulse {
+  0%, 100% { opacity: 1; }
+  50% { opacity: 0.3; }
+}
+
+/* ============================================
+   HERO CONTENT
+   ============================================ */
+#hero-content {
+  position: relative;
+  z-index: 50;
+  text-align: center;
+  padding: 0 20px;
+  margin-top: -60px;
+}
+#hero-content h1 {
+  font-family: 'Press Start 2P', monospace;
+  font-size: clamp(24px, 4vw, 48px);
+  color: #e0f8ff;
+  text-shadow:
+    0 0 20px rgba(0,255,136,0.4),
+    0 0 60px rgba(0,255,136,0.15),
+    2px 2px 0 #0a0a0f;
+  letter-spacing: 4px;
+  line-height: 1.4;
+  margin-bottom: 16px;
+}
+#hero-content h1 span.accent {
+  color: #00ff88;
+  text-shadow: 0 0 20px #00ff88, 0 0 60px rgba(0,255,136,0.3);
+}
+#hero-subtitle {
+  font-family: 'Share Tech Mono', monospace;
+  font-size: 14px;
+  color: #7ec8d8;
+  letter-spacing: 6px;
+  text-transform: uppercase;
+  opacity: 0.8;
+  margin-bottom: 40px;
+}
+
+/* Connect button */
+.btn-connect {
+  position: relative;
+  display: inline-block;
+  padding: 18px 50px;
+  font-family: 'Press Start 2P', monospace;
+  font-size: 13px;
+  color: #0a0a0f;
+  background: #00ff88;
+  border: none;
+  cursor: pointer;
+  text-transform: uppercase;
+  letter-spacing: 2px;
+  overflow: hidden;
+  transition: all 0.3s;
+  box-shadow: 0 0 30px rgba(0,255,136,0.3), 0 0 80px rgba(0,255,136,0.1);
+}
+.btn-connect::before {
+  content: '';
+  position: absolute;
+  top: 0; left: -100%;
+  width: 60%;
+  height: 100%;
+  background: linear-gradient(90deg, transparent, rgba(255,255,255,0.3), transparent);
+  transition: left 0.6s;
+}
+.btn-connect:hover::before {
+  left: 120%;
+}
+.btn-connect:hover {
+  box-shadow: 0 0 50px rgba(0,255,136,0.5), 0 0 120px rgba(0,255,136,0.2);
+  transform: translateY(-2px);
+}
+.btn-connect:active {
+  transform: translateY(0);
+}
+
+/* ============================================
+   SCROLL INDICATOR
+   ============================================ */
+#scroll-indicator {
+  position: absolute;
+  bottom: 30px;
+  left: 50%;
+  transform: translateX(-50%);
+  z-index: 50;
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  gap: 8px;
+  font-family: 'Share Tech Mono', monospace;
+  font-size: 10px;
+  color: #00ff8888;
+  letter-spacing: 3px;
+  animation: bobFloat 3s ease-in-out infinite;
+}
+@keyframes bobFloat {
+  0%, 100% { transform: translateX(-50%) translateY(0); }
+  50% { transform: translateX(-50%) translateY(-8px); }
+}
+.scroll-arrow {
+  width: 16px;
+  height: 16px;
+  border-right: 2px solid #00ff88;
+  border-bottom: 2px solid #00ff88;
+  transform: rotate(45deg);
+  opacity: 0.5;
+}
+
+/* ============================================
+   SECTIONS
+   ============================================ */
+.section {
+  position: relative;
+  padding: 100px 40px;
+  max-width: 1200px;
+  margin: 0 auto;
+  min-height: 80vh;
+}
+.section-header {
+  display: flex;
+  align-items: center;
+  gap: 16px;
+  margin-bottom: 50px;
+}
+.section-header .line {
+  height: 1px;
+  flex: 1;
+  background: linear-gradient(90deg, #00ff8844, transparent);
+}
+.section-header h2 {
+  font-family: 'Press Start 2P', monospace;
+  font-size: clamp(14px, 2vw, 22px);
+  color: #00ff88;
+  text-shadow: 0 0 15px rgba(0,255,136,0.3);
+  letter-spacing: 3px;
+  white-space: nowrap;
+}
+.section-id {
+  font-family: 'Share Tech Mono', monospace;
+  font-size: 10px;
+  color: #00ff8844;
+  letter-spacing: 4px;
+}
+
+/* ============================================
+   TERMINAL PANELS / CARDS
+   ============================================ */
+.panel {
+  position: relative;
+  background: rgba(10, 15, 25, 0.85);
+  border: 1px solid rgba(0,255,136,0.15);
+  backdrop-filter: blur(8px);
+  padding: 30px;
+  margin-bottom: 24px;
+  overflow: hidden;
+  transition: border-color 0.4s, box-shadow 0.4s;
+}
+.panel::before {
+  content: '';
+  position: absolute;
+  top: 0; left: 0; right: 0;
+  height: 2px;
+  background: linear-gradient(90deg, transparent, #00ff8844, transparent);
+}
+.panel:hover {
+  border-color: rgba(0,255,136,0.35);
+  box-shadow: 0 0 30px rgba(0,255,136,0.08);
+}
+.panel-title {
+  font-family: 'Share Tech Mono', monospace;
+  font-size: 12px;
+  color: #00ff88;
+  letter-spacing: 3px;
+  text-transform: uppercase;
+  margin-bottom: 20px;
+  display: flex;
+  align-items: center;
+  gap: 10px;
+}
+.panel-title .icon {
+  width: 8px; height: 8px;
+  background: #00ff88;
+  box-shadow: 0 0 8px #00ff88;
+}
+.panel-body {
+  font-family: 'Share Tech Mono', monospace;
+  font-size: 13px;
+  line-height: 1.8;
+  color: #8899aa;
+}
+
+/* ============================================
+   GRID LAYOUTS
+   ============================================ */
+.grid-2 {
+  display: grid;
+  grid-template-columns: repeat(auto-fit, minmax(320px, 1fr));
+  gap: 24px;
+}
+.grid-3 {
+  display: grid;
+  grid-template-columns: repeat(auto-fit, minmax(260px, 1fr));
+  gap: 20px;
+}
+
+/* ============================================
+   DEVICE CARDS
+   ============================================ */
+.device-card {
+  position: relative;
+  background: rgba(10, 15, 25, 0.9);
+  border: 1px solid rgba(0,255,136,0.1);
+  padding: 24px;
+  transition: all 0.4s;
+  cursor: pointer;
+  overflow: hidden;
+}
+.device-card::after {
+  content: '';
+  position: absolute;
+  bottom: 0; left: 0; right: 0;
+  height: 2px;
+  background: #00ff88;
+  transform: scaleX(0);
+  transition: transform 0.4s;
+}
+.device-card:hover::after {
+  transform: scaleX(1);
+}
+.device-card:hover {
+  border-color: rgba(0,255,136,0.3);
+  transform: translateY(-2px);
+  box-shadow: 0 8px 30px rgba(0,0,0,0.3);
+}
+.device-name {
+  font-family: 'Press Start 2P', monospace;
+  font-size: 11px;
+  color: #e0f8ff;
+  margin-bottom: 8px;
+}
+.device-meta {
+  font-family: 'Share Tech Mono', monospace;
+  font-size: 11px;
+  color: #556677;
+  line-height: 1.6;
+}
+.device-meta .online {
+  color: #00ff88;
+}
+.device-meta .offline {
+  color: #ff2d55;
+}
+.device-type-badge {
+  display: inline-block;
+  padding: 2px 8px;
+  font-family: 'Share Tech Mono', monospace;
+  font-size: 9px;
+  letter-spacing: 2px;
+  text-transform: uppercase;
+  border: 1px solid;
+  margin-top: 10px;
+}
+.badge-desktop { color: #00ff88; border-color: #00ff8844; }
+.badge-mobile { color: #ff88cc; border-color: #ff88cc44; }
+.badge-server { color: #44aaff; border-color: #44aaff44; }
+.badge-iot { color: #ffaa44; border-color: #ffaa4444; }
+
+/* ============================================
+   FILE SHARING
+   ============================================ */
+.file-drop-zone {
+  border: 2px dashed rgba(0,255,136,0.2);
+  padding: 50px;
+  text-align: center;
+  transition: all 0.3s;
+  cursor: pointer;
+}
+.file-drop-zone:hover {
+  border-color: rgba(0,255,136,0.5);
+  background: rgba(0,255,136,0.03);
+}
+.file-drop-zone .drop-icon {
+  font-size: 36px;
+  margin-bottom: 16px;
+  opacity: 0.4;
+}
+.file-drop-zone p {
+  font-family: 'Share Tech Mono', monospace;
+  font-size: 12px;
+  color: #556677;
+  letter-spacing: 2px;
+}
+.file-list-item {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  padding: 14px 20px;
+  border-bottom: 1px solid rgba(0,255,136,0.06);
+  font-family: 'Share Tech Mono', monospace;
+  font-size: 12px;
+  transition: background 0.2s;
+}
+.file-list-item:hover {
+  background: rgba(0,255,136,0.03);
+}
+.file-name { color: #c8d6e5; }
+.file-size { color: #556677; }
+.file-shared-by { color: #ff88cc; }
+
+/* ============================================
+   LIVE ACTIVITY
+   ============================================ */
+.activity-feed {
+  max-height: 400px;
+  overflow-y: auto;
+  font-family: 'Share Tech Mono', monospace;
+  font-size: 12px;
+}
+.activity-item {
+  padding: 12px 16px;
+  border-left: 2px solid transparent;
+  transition: all 0.3s;
+  display: flex;
+  gap: 12px;
+  align-items: flex-start;
+}
+.activity-item:hover {
+  background: rgba(0,255,136,0.03);
+  border-left-color: #00ff88;
+}
+.activity-time {
+  color: #334455;
+  white-space: nowrap;
+  min-width: 60px;
+}
+.activity-text { color: #8899aa; }
+.activity-text .highlight { color: #00ff88; }
+.activity-text .user { color: #ff88cc; }
+.activity-text .warning { color: #ff2d55; }
+
+/* ============================================
+   ADMIN CONSOLE
+   ============================================ */
+.terminal-window {
+  background: #050810;
+  border: 1px solid rgba(0,255,136,0.1);
+  font-family: 'Share Tech Mono', monospace;
+  font-size: 12px;
+  padding: 0;
+  overflow: hidden;
+}
+.terminal-titlebar {
+  background: rgba(0,255,136,0.08);
+  padding: 8px 14px;
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  border-bottom: 1px solid rgba(0,255,136,0.1);
+}
+.terminal-dot {
+  width: 8px; height: 8px;
+  border-radius: 50%;
+}
+.terminal-dot.red { background: #ff2d55; }
+.terminal-dot.yellow { background: #ffaa44; }
+.terminal-dot.green { background: #00ff88; }
+.terminal-title-text {
+  font-size: 10px;
+  color: #556677;
+  letter-spacing: 2px;
+  margin-left: 8px;
+}
+.terminal-body {
+  padding: 20px;
+  min-height: 250px;
+  line-height: 1.8;
+  color: #668877;
+}
+.terminal-body .prompt { color: #00ff88; }
+.terminal-body .cmd { color: #c8d6e5; }
+.terminal-body .output { color: #556677; }
+.terminal-body .error { color: #ff2d55; }
+.terminal-body .success { color: #00ff88; }
+.terminal-input-line {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  margin-top: 10px;
+}
+.terminal-input-line .cursor-blink {
+  display: inline-block;
+  width: 8px;
+  height: 14px;
+  background: #00ff88;
+  animation: blink 1s step-end infinite;
+}
+@keyframes blink {
+  0%, 100% { opacity: 1; }
+  50% { opacity: 0; }
+}
+
+/* ============================================
+   STATS BAR
+   ============================================ */
+.stats-bar {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 30px;
+  margin: 30px 0;
+}
+.stat-item {
+  text-align: center;
+}
+.stat-value {
+  font-family: 'Press Start 2P', monospace;
+  font-size: 22px;
+  color: #00ff88;
+  text-shadow: 0 0 15px rgba(0,255,136,0.3);
+}
+.stat-label {
+  font-family: 'Share Tech Mono', monospace;
+  font-size: 10px;
+  color: #556677;
+  letter-spacing: 3px;
+  text-transform: uppercase;
+  margin-top: 6px;
+}
+
+/* ============================================
+   ROOM CARDS
+   ============================================ */
+.room-card {
+  background: rgba(10,15,25,0.9);
+  border: 1px solid rgba(255,136,204,0.15);
+  padding: 24px;
+  transition: all 0.4s;
+  cursor: pointer;
+}
+.room-card:hover {
+  border-color: rgba(255,136,204,0.4);
+  box-shadow: 0 0 25px rgba(255,136,204,0.08);
+}
+.room-name {
+  font-family: 'Press Start 2P', monospace;
+  font-size: 11px;
+  color: #ff88cc;
+  margin-bottom: 8px;
+}
+.room-info {
+  font-family: 'Share Tech Mono', monospace;
+  font-size: 11px;
+  color: #556677;
+  line-height: 1.6;
+}
+.room-users-count {
+  color: #ff88cc;
+}
+.btn-join {
+  display: inline-block;
+  margin-top: 14px;
+  padding: 8px 20px;
+  font-family: 'Share Tech Mono', monospace;
+  font-size: 10px;
+  letter-spacing: 2px;
+  text-transform: uppercase;
+  color: #ff88cc;
+  border: 1px solid rgba(255,136,204,0.3);
+  background: transparent;
+  cursor: pointer;
+  transition: all 0.3s;
+}
+.btn-join:hover {
+  background: rgba(255,136,204,0.1);
+  border-color: #ff88cc;
+  box-shadow: 0 0 15px rgba(255,136,204,0.15);
+}
+
+/* ============================================
+   FOOTER / TERMINAL STRIP
+   ============================================ */
+#footer {
+  background: #050810;
+  border-top: 1px solid rgba(0,255,136,0.1);
+  padding: 14px 30px;
+  font-family: 'Share Tech Mono', monospace;
+  font-size: 10px;
+  color: #334455;
+  display: flex;
+  justify-content: space-between;
+  align-items: center;
+  flex-wrap: wrap;
+  gap: 10px;
+}
+#footer .footer-left { display: flex; gap: 20px; }
+#footer .active-indicator {
+  color: #00ff88;
+  text-shadow: 0 0 8px rgba(0,255,136,0.3);
+}
+
+/* ============================================
+   GLITCH EFFECT
+   ============================================ */
+.glitch-text {
+  position: relative;
+}
+.glitch-text::before,
+.glitch-text::after {
+  content: attr(data-text);
+  position: absolute;
+  inset: 0;
+  opacity: 0;
+}
+.glitch-text:hover::before {
+  opacity: 0.8;
+  color: #ff2d55;
+  left: 2px;
+  animation: glitch1 0.3s steps(2) 1;
+}
+.glitch-text:hover::after {
+  opacity: 0.8;
+  color: #44aaff;
+  left: -2px;
+  animation: glitch2 0.3s steps(2) 1;
+}
+@keyframes glitch1 {
+  0% { clip-path: inset(20% 0 60% 0); }
+  25% { clip-path: inset(60% 0 10% 0); }
+  50% { clip-path: inset(40% 0 30% 0); }
+  75% { clip-path: inset(10% 0 70% 0); }
+  100% { clip-path: inset(50% 0 20% 0); }
+}
+@keyframes glitch2 {
+  0% { clip-path: inset(50% 0 20% 0); }
+  25% { clip-path: inset(10% 0 70% 0); }
+  50% { clip-path: inset(30% 0 40% 0); }
+  75% { clip-path: inset(70% 0 5% 0); }
+  100% { clip-path: inset(15% 0 55% 0); }
+}
+
+/* ============================================
+   NEON BORDER FLICKER
+   ============================================ */
+@keyframes borderFlicker {
+  0%, 100% { border-color: rgba(0,255,136,0.15); }
+  50% { border-color: rgba(0,255,136,0.05); }
+  75% { border-color: rgba(0,255,136,0.25); }
+}
+.panel { animation: borderFlicker 6s ease-in-out infinite; }
+
+/* ============================================
+   SECTION REVEAL
+   ============================================ */
+.reveal {
+  opacity: 0;
+  transform: translateY(30px);
+  transition: opacity 0.8s cubic-bezier(0.25,0.46,0.45,0.94),
+              transform 0.8s cubic-bezier(0.25,0.46,0.45,0.94);
+}
+.reveal.visible {
+  opacity: 1;
+  transform: translateY(0);
+}
+
+/* ============================================
+   CONNECTION LINES (camera to sections)
+   ============================================ */
+#connection-lines {
+  position: fixed;
+  inset: 0;
+  z-index: 89;
+  pointer-events: none;
+}
+
+/* ============================================
+   RESPONSIVE
+   ============================================ */
+@media (max-width: 768px) {
+  .section { padding: 60px 20px; }
+  #camera-assembly { top: 80px; right: 20px; }
+  #camera-assembly canvas { width: 80px; height: 66px; }
+  .stats-bar { gap: 16px; }
+  .stat-value { font-size: 16px; }
+  #hud-top { font-size: 9px; }
+}
+
+/* ============================================
+   AMBIENT PARTICLES
+   ============================================ */
+#particles {
+  position: fixed; inset: 0;
+  z-index: 88;
+  pointer-events: none;
+}
+
+/* ============================================
+   SECTION BG ACCENTS
+   ============================================ */
+.section::before {
+  content: '';
+  position: absolute;
+  top: 0; left: -100px;
+  width: 1px;
+  height: 100%;
+  background: linear-gradient(180deg, transparent, rgba(0,255,136,0.06), transparent);
+}
+</style>
+</head>
+<body>
+
+<!-- CRT / Vignette / Chromatic overlays -->
+<div id="crt-overlay"></div>
+<div id="vignette"></div>
+<div id="chromatic-layer"></div>
+<div id="scan-beam"></div>
+<svg id="connection-lines"></svg>
+<canvas id="particles"></canvas>
+
+<!-- HUD -->
+<div id="hud-top">
+  <div class="hud-left">
+    <div class="hud-label">System Health</div>
+    <div class="hearts">
+      <span class="heart">&#9829;</span>
+      <span class="heart">&#9829;</span>
+      <span class="heart">&#9829;</span>
+      <span class="heart empty">&#9829;</span>
+      <span class="heart empty">&#9829;</span>
+    </div>
+    <div style="margin-top:6px; font-size:10px; color:#556677;">LAN v2.4.1</div>
+  </div>
+  <div class="hud-right">
+    <div id="network-status">
+      <span class="dot"></span>
+      <span>GATEWAY ONLINE</span>
+    </div>
+    <div style="font-size:10px; color:#556677; margin-top:4px;" id="ping-display">PING: 2ms</div>
+    <div style="font-size:10px; color:#334455; margin-top:2px;" id="clock-display">00:00:00</div>
+  </div>
+</div>
+
+<!-- Surveillance Camera Assembly -->
+<div id="camera-assembly">
+  <canvas id="camera-canvas" width="120" height="100"></canvas>
+</div>
+
+<!-- ============================================
+     HERO SECTION
+     ============================================ -->
+<section id="hero">
+  <div id="sky"></div>
+  <div id="haze"></div>
+  <div id="sky-grid"></div>
+  <canvas id="scene-canvas"></canvas>
+
+  <div id="hero-content">
+    <h1 class="glitch-text" data-text="ROOFTOP::LAN">ROOFTOP<span class="accent">::</span>LAN</h1>
+    <div id="hero-subtitle">Hidden Network Gateway — Local Access Only</div>
+    <button class="btn-connect" id="btn-connect" onclick="connectToNetwork()">
+      &#9655; Connect to Local Network
+    </button>
+  </div>
+
+  <div id="scroll-indicator">
+    <span>SCROLL TO ENTER</span>
+    <div class="scroll-arrow"></div>
+  </div>
+</section>
+
+<!-- ============================================
+     SECTION: NETWORK STATUS
+     ============================================ -->
+<section class="section" id="sec-status" data-section="status">
+  <div class="section-header reveal">
+    <span class="section-id">01</span>
+    <h2>Network Status</h2>
+    <div class="line"></div>
+  </div>
+
+  <div class="stats-bar reveal">
+    <div class="stat-item">
+      <div class="stat-value" id="stat-devices">7</div>
+      <div class="stat-label">Devices Online</div>
+    </div>
+    <div class="stat-item">
+      <div class="stat-value" id="stat-rooms">3</div>
+      <div class="stat-label">Active Rooms</div>
+    </div>
+    <div class="stat-item">
+      <div class="stat-value" id="stat-files">24</div>
+      <div class="stat-label">Shared Files</div>
+    </div>
+    <div class="stat-item">
+      <div class="stat-value" id="stat-ping">2<span style="font-size:12px;">ms</span></div>
+      <div class="stat-label">Avg Latency</div>
+    </div>
+    <div class="stat-item">
+      <div class="stat-value" id="stat-uptime">48<span style="font-size:12px;">h</span></div>
+      <div class="stat-label">Uptime</div>
+    </div>
+  </div>
+
+  <div class="grid-2 reveal">
+    <div class="panel">
+      <div class="panel-title"><span class="icon"></span>Gateway Info</div>
+      <div class="panel-body">
+        <div>HOST: <span style="color:#e0f8ff">rooftop-gateway.local</span></div>
+        <div>IP: <span style="color:#e0f8ff">192.168.1.1</span></div>
+        <div>SUBNET: <span style="color:#e0f8ff">255.255.255.0</span></div>
+        <div>PROTOCOL: <span style="color:#00ff88">SECURE-LAN v2</span></div>
+        <div>ENCRYPTION: <span style="color:#00ff88">AES-256 ACTIVE</span></div>
+      </div>
+    </div>
+    <div class="panel">
+      <div class="panel-title"><span class="icon"></span>Network Services</div>
+      <div class="panel-body">
+        <div>&#9679; File Sharing <span style="color:#00ff88;">RUNNING</span></div>
+        <div>&#9679; Chat Relay <span style="color:#00ff88;">RUNNING</span></div>
+        <div>&#9679; Device Discovery <span style="color:#00ff88;">RUNNING</span></div>
+        <div>&#9679; Game Server <span style="color:#ffaa44;">STANDBY</span></div>
+        <div>&#9679; Media Stream <span style="color:#ff2d55;">OFFLINE</span></div>
+      </div>
+    </div>
+  </div>
+</section>
+
+<!-- ============================================
+     SECTION: CONNECTED DEVICES
+     ============================================ -->
+<section class="section" id="sec-devices" data-section="devices">
+  <div class="section-header reveal">
+    <span class="section-id">02</span>
+    <h2>Connected Devices</h2>
+    <div class="line"></div>
+  </div>
+
+  <div class="grid-3 reveal">
+    <div class="device-card">
+      <div class="device-name">PHANTOM-PC</div>
+      <div class="device-meta">
+        <div>IP: 192.168.1.12</div>
+        <div>Status: <span class="online">ONLINE</span></div>
+        <div>Last seen: NOW</div>
+      </div>
+      <span class="device-type-badge badge-desktop">DESKTOP</span>
+    </div>
+    <div class="device-card">
+      <div class="device-name">NEON-MOBILE</div>
+      <div class="device-meta">
+        <div>IP: 192.168.1.34</div>
+        <div>Status: <span class="online">ONLINE</span></div>
+        <div>Last seen: 2s ago</div>
+      </div>
+      <span class="device-type-badge badge-mobile">MOBILE</span>
+    </div>
+    <div class="device-card">
+      <div class="device-name">VOID-SERVER</div>
+      <div class="device-meta">
+        <div>IP: 192.168.1.2</div>
+        <div>Status: <span class="online">ONLINE</span></div>
+        <div>Last seen: NOW</div>
+      </div>
+      <span class="device-type-badge badge-server">SERVER</span>
+    </div>
+    <div class="device-card">
+      <div class="device-name">ROOFTOP-CAM</div>
+      <div class="device-meta">
+        <div>IP: 192.168.1.50</div>
+        <div>Status: <span class="online">ONLINE</span></div>
+        <div>Last seen: NOW</div>
+      </div>
+      <span class="device-type-badge badge-iot">IOT</span>
+    </div>
+    <div class="device-card">
+      <div class="device-name">CIPHER-LAPTOP</div>
+      <div class="device-meta">
+        <div>IP: 192.168.1.21</div>
+        <div>Status: <span class="online">ONLINE</span></div>
+        <div>Last seen: 5s ago</div>
+      </div>
+      <span class="device-type-badge badge-desktop">DESKTOP</span>
+    </div>
+    <div class="device-card">
+      <div class="device-name">ECHO-TAB</div>
+      <div class="device-meta">
+        <div>IP: 192.168.1.45</div>
+        <div>Status: <span class="offline">OFFLINE</span></div>
+        <div>Last seen: 3h ago</div>
+      </div>
+      <span class="device-type-badge badge-mobile">MOBILE</span>
+    </div>
+    <div class="device-card">
+      <div class="device-name">GRID-NODE-7</div>
+      <div class="device-meta">
+        <div>IP: 192.168.1.77</div>
+        <div>Status: <span class="online">ONLINE</span></div>
+        <div>Last seen: NOW</div>
+      </div>
+      <span class="device-type-badge badge-iot">IOT</span>
+    </div>
+  </div>
+</section>
+
+<!-- ============================================
+     SECTION: ROOMS
+     ============================================ -->
+<section class="section" id="sec-rooms" data-section="rooms">
+  <div class="section-header reveal">
+    <span class="section-id">03</span>
+    <h2>Active Rooms</h2>
+    <div class="line"></div>
+  </div>
+
+  <div class="grid-3 reveal">
+    <div class="room-card">
+      <div class="room-name"># ROOFTOP-GENERAL</div>
+      <div class="room-info">
+        <div>Type: Chat + Voice</div>
+        <div>Users: <span class="room-users-count">4 connected</span></div>
+        <div>Encrypted: Yes</div>
+      </div>
+      <button class="btn-join">Join Room</button>
+    </div>
+    <div class="room-card">
+      <div class="room-name"># PIXEL-ARENA</div>
+      <div class="room-info">
+        <div>Type: Game Session</div>
+        <div>Users: <span class="room-users-count">2 / 8</span></div>
+        <div>Game: LAN Deathmatch</div>
+      </div>
+      <button class="btn-join">Join Game</button>
+    </div>
+    <div class="room-card">
+      <div class="room-name"># SILENT-TRANSFER</div>
+      <div class="room-info">
+        <div>Type: File Exchange</div>
+        <div>Users: <span class="room-users-count">3 active</span></div>
+        <div>Mode: Encrypted P2P</div>
+      </div>
+      <button class="btn-join">Enter</button>
+    </div>
+  </div>
+
+  <div class="panel reveal" style="margin-top:40px;">
+    <div class="panel-title"><span class="icon" style="background:#ff88cc; box-shadow:0 0 8px #ff88cc;"></span>Host a New Room</div>
+    <div class="panel-body">
+      <div style="color:#778899;">Create a private or public room on the local network.</div>
+      <div style="margin-top:16px;">
+        <button class="btn-connect" style="font-size:10px; padding:12px 30px; background:#ff88cc; box-shadow:0 0 20px rgba(255,136,204,0.3);">
+          + Create Room
+        </button>
+      </div>
+    </div>
+  </div>
+</section>
+
+<!-- ============================================
+     SECTION: SHARED FILES
+     ============================================ -->
+<section class="section" id="sec-files" data-section="files">
+  <div class="section-header reveal">
+    <span class="section-id">04</span>
+    <h2>Shared Files</h2>
+    <div class="line"></div>
+  </div>
+
+  <div class="grid-2 reveal">
+    <div>
+      <div class="file-drop-zone">
+        <div class="drop-icon">&#8682;</div>
+        <p>Drop files here to share on the network</p>
+        <p style="margin-top:8px; color:#334455;">Max 2GB per file — E2E encrypted</p>
+      </div>
+    </div>
+    <div class="panel" style="padding:0;">
+      <div class="panel-title" style="padding:20px 20px 10px;"><span class="icon"></span>Recent Transfers</div>
+      <div>
+        <div class="file-list-item">
+          <span class="file-name">rooftop_map_v3.png</span>
+          <span class="file-size">2.4 MB</span>
+          <span class="file-shared-by">PHANTOM-PC</span>
+        </div>
+        <div class="file-list-item">
+          <span class="file-name">network_config.json</span>
+          <span class="file-size">12 KB</span>
+          <span class="file-shared-by">VOID-SERVER</span>
+        </div>
+        <div class="file-list-item">
+          <span class="file-name">cipher_keys.enc</span>
+          <span class="file-size">856 B</span>
+          <span class="file-shared-by">CIPHER-LAPTOP</span>
+        </div>
+        <div class="file-list-item">
+          <span class="file-name">pixel_assets.zip</span>
+          <span class="file-size">48.7 MB</span>
+          <span class="file-shared-by">NEON-MOBILE</span>
+        </div>
+        <div class="file-list-item">
+          <span class="file-name">lan_deathmatch.wasm</span>
+          <span class="file-size">1.1 MB</span>
+          <span class="file-shared-by">PHANTOM-PC</span>
+        </div>
+      </div>
+    </div>
+  </div>
+</section>
+
+<!-- ============================================
+     SECTION: LIVE ACTIVITY
+     ============================================ -->
+<section class="section" id="sec-activity" data-section="activity">
+  <div class="section-header reveal">
+    <span class="section-id">05</span>
+    <h2>Live Activity</h2>
+    <div class="line"></div>
+  </div>
+
+  <div class="panel reveal">
+    <div class="panel-title"><span class="icon"></span>Network Event Log</div>
+    <div class="activity-feed" id="activity-feed">
+      <div class="activity-item">
+        <span class="activity-time">00:01</span>
+        <span class="activity-text"><span class="user">PHANTOM-PC</span> connected to <span class="highlight">#ROOFTOP-GENERAL</span></span>
+      </div>
+      <div class="activity-item">
+        <span class="activity-time">00:03</span>
+        <span class="activity-text"><span class="user">NEON-MOBILE</span> uploaded <span class="highlight">pixel_assets.zip</span></span>
+      </div>
+      <div class="activity-item">
+        <span class="activity-time">00:04</span>
+        <span class="activity-text"><span class="highlight">ROOFTOP-CAM</span> scan complete — 7 devices detected</span>
+      </div>
+      <div class="activity-item">
+        <span class="activity-time">00:06</span>
+        <span class="activity-text"><span class="user">CIPHER-LAPTOP</span> shared <span class="highlight">cipher_keys.enc</span> via P2P</span>
+      </div>
+      <div class="activity-item">
+        <span class="activity-time">00:08</span>
+        <span class="activity-text"><span class="warning">ECHO-TAB</span> went offline — last ping timeout</span>
+      </div>
+      <div class="activity-item">
+        <span class="activity-time">00:10</span>
+        <span class="activity-text"><span class="user">PHANTOM-PC</span> started game session <span class="highlight">#PIXEL-ARENA</span></span>
+      </div>
+      <div class="activity-item">
+        <span class="activity-time">00:12</span>
+        <span class="activity-text">Gateway encryption rotated — <span class="highlight">AES-256 refreshed</span></span>
+      </div>
+      <div class="activity-item">
+        <span class="activity-time">00:14</span>
+        <span class="activity-text"><span class="user">GRID-NODE-7</span> reported temperature: <span class="highlight">42°C</span></span>
+      </div>
+    </div>
+  </div>
+</section>
+
+<!-- ============================================
+     SECTION: ADMIN CONSOLE
+     ============================================ -->
+<section class="section" id="sec-admin" data-section="admin">
+  <div class="section-header reveal">
+    <span class="section-id">06</span>
+    <h2>Admin Console</h2>
+    <div class="line"></div>
+  </div>
+
+  <div class="reveal">
+    <div class="terminal-window">
+      <div class="terminal-titlebar">
+        <span class="terminal-dot red"></span>
+        <span class="terminal-dot yellow"></span>
+        <span class="terminal-dot green"></span>
+        <span class="terminal-title-text">ROOFTOP GATEWAY — ADMIN SHELL</span>
+      </div>
+      <div class="terminal-body" id="terminal-body">
+        <div><span class="prompt">root@rooftop:~$</span> <span class="cmd">lan --status</span></div>
+        <div class="output">Gateway ONLINE | 7 devices | 3 rooms | Uptime: 48h 23m</div>
+        <div style="height:8px;"></div>
+        <div><span class="prompt">root@rooftop:~$</span> <span class="cmd">scan --network 192.168.1.0/24</span></div>
+        <div class="output">Scanning.............. done.</div>
+        <div class="success">Found 7 active hosts on subnet.</div>
+        <div style="height:8px;"></div>
+        <div><span class="prompt">root@rooftop:~$</span> <span class="cmd">camera --status</span></div>
+        <div class="output">ROOFTOP-CAM [192.168.1.50] — Surveillance active</div>
+        <div class="output">Mode: PASSIVE MONITOR | FPS: 24 | Night vision: ON</div>
+        <div style="height:8px;"></div>
+        <div><span class="prompt">root@rooftop:~$</span> <span class="cmd">encrypt --verify</span></div>
+        <div class="success">All channels encrypted — AES-256-GCM verified ✓</div>
+        <div style="height:8px;"></div>
+        <div class="terminal-input-line">
+          <span class="prompt">root@rooftop:~$</span>
+          <span class="cursor-blink"></span>
+        </div>
+      </div>
+    </div>
+  </div>
+</section>
+
+<!-- ============================================
+     FOOTER
+     ============================================ -->
+<footer id="footer">
+  <div class="footer-left">
+    <span class="active-indicator">&#9679; SYSTEM ACTIVE</span>
+    <span>ROOFTOP::LAN v2.4.1</span>
+    <span>GATEWAY: 192.168.1.1</span>
+  </div>
+  <div>
+    <span>ENCRYPTION: AES-256 | PROTOCOL: SECURE-LAN v2 | CONNECTIONS: 7</span>
+  </div>
+</footer>
+
+<!-- ============================================
+     JAVASCRIPT
+     ============================================ -->
+<script>
+(function() {
+  'use strict';
+
+  // ============================================
+  // CLOCK
+  // ============================================
+  function updateClock() {
+    const now = new Date();
+    const h = String(now.getHours()).padStart(2, '0');
+    const m = String(now.getMinutes()).padStart(2, '0');
+    const s = String(now.getSeconds()).padStart(2, '0');
+    document.getElementById('clock-display').textContent = h + ':' + m + ':' + s;
+  }
+  setInterval(updateClock, 1000);
+  updateClock();
+
+  // ============================================
+  // PING SIMULATOR
+  // ============================================
+  setInterval(() => {
+    const ping = Math.floor(Math.random() * 4) + 1;
+    document.getElementById('ping-display').textContent = 'PING: ' + ping + 'ms';
+  }, 3000);
+
+  // ============================================
+  // PIXEL SCENE RENDERER
+  // ============================================
+  const sceneCanvas = document.getElementById('scene-canvas');
+  const sctx = sceneCanvas.getContext('2d');
+
+  function resizeScene() {
+    sceneCanvas.width = window.innerWidth;
+    sceneCanvas.height = window.innerHeight;
+    drawScene();
+  }
+
+  function drawScene() {
+    const W = sceneCanvas.width;
+    const H = sceneCanvas.height;
+    const px = Math.max(2, Math.floor(W / 480)); // pixel size
+
+    sctx.clearRect(0, 0, W, H);
+    sctx.imageSmoothingEnabled = false;
+
+    // Helper: draw pixel rect
+    function pxRect(x, y, w, h, color) {
+      sctx.fillStyle = color;
+      sctx.fillRect(x * px, y * px, w * px, h * px);
+    }
+
+    // Helper: pixel coords
+    const groundY = Math.floor(H / px) - 30;
+    const sceneW = Math.floor(W / px);
+
+    // --- Distant buildings (silhouettes) ---
+    const distColor = '#0a0e14';
+    const distColor2 = '#0d1218';
+    const distColor3 = '#111820';
+
+    // Far layer
+    for (let i = 0; i < sceneW; i += 18) {
+      const bh = 30 + Math.floor(Math.sin(i * 0.3) * 15 + Math.random() * 20);
+      pxRect(i, groundY - bh, 14, bh, distColor3);
+      // windows
+      for (let wy = groundY - bh + 3; wy < groundY - 4; wy += 5) {
+        for (let wx = i + 2; wx < i + 12; wx += 3) {
+          if (Math.random() > 0.6) {
+            pxRect(wx, wy, 1, 1, 'rgba(200,230,255,0.08)');
+          }
+        }
+      }
+    }
+
+    // Mid layer
+    for (let i = -5; i < sceneW; i += 24) {
+      const bh = 50 + Math.floor(Math.sin(i * 0.2) * 20 + Math.random() * 30);
+      pxRect(i, groundY - bh, 18, bh, distColor2);
+      // windows
+      for (let wy = groundY - bh + 4; wy < groundY - 3; wy += 4) {
+        for (let wx = i + 2; wx < i + 16; wx += 3) {
+          if (Math.random() > 0.5) {
+            const wc = Math.random() > 0.8 ? 'rgba(0,255,136,0.1)' : 'rgba(180,220,255,0.06)';
+            pxRect(wx, wy, 1, 2, wc);
+          }
+        }
+      }
+    }
+
+    // --- MAIN BUILDING (left) ---
+    const mainBW = Math.floor(sceneW * 0.22);
+    const mainBH = groundY - 10;
+    pxRect(0, 10, mainBW, mainBH, '#070a0f');
+    // Building detail lines
+    for (let y = 20; y < mainBH; y += 8) {
+      pxRect(mainBW - 1, y, 1, 3, '#0d1520');
+    }
+    // Windows on main building
+    for (let wy = 25; wy < mainBH - 5; wy += 6) {
+      for (let wx = 3; wx < mainBW - 3; wx += 5) {
+        if (Math.random() > 0.4) {
+          const wc = Math.random() > 0.85 ? 'rgba(0,255,136,0.15)' : 'rgba(140,190,220,0.07)';
+          pxRect(wx, wy, 2, 3, wc);
+        }
+      }
+    }
+    // Rooftop detail
+    pxRect(3, 8, mainBW - 6, 3, '#0a0e15');
+    // Antenna on main building
+    pxRect(mainBW - 8, 2, 1, 8, '#1a2030');
+    pxRect(mainBW - 10, 4, 5, 1, '#1a2030');
+    pxRect(mainBW - 8, 1, 1, 1, '#ff2d55');
+
+    // --- CRANE (right side, diagonal) ---
+    const craneX = Math.floor(sceneW * 0.72);
+    const craneBaseY = groundY - 20;
+    // Vertical mast
+    for (let y = craneBaseY; y > craneBaseY - 80; y -= 1) {
+      pxRect(craneX, y, 2, 1, '#151d28');
+    }
+    // Horizontal jib
+    const craneTopY = craneBaseY - 80;
+    pxRect(craneX - 30, craneTopY, 65, 1, '#151d28');
+    pxRect(craneX - 30, craneTopY + 1, 1, 1, '#151d28');
+    // Counter-weight
+    pxRect(craneX - 28, craneTopY + 1, 6, 3, '#151d28');
+    // Diagonal support cables
+    for (let d = 0; d < 25; d++) {
+      pxRect(craneX + 1 + d, craneTopY - Math.floor(d * 0.3), 1, 1, '#1a2535');
+    }
+    // Hanging cable
+    for (let y = craneTopY + 1; y < craneTopY + 20; y++) {
+      pxRect(craneX + 30, y, 1, 1, '#1a2535');
+    }
+    // Red light on crane tip
+    pxRect(craneX + 34, craneTopY - 1, 1, 1, '#ff2d55');
+
+    // --- UTILITY POLES ---
+    const pole1X = Math.floor(sceneW * 0.35);
+    const pole2X = Math.floor(sceneW * 0.55);
+
+    // Pole 1
+    pxRect(pole1X, groundY - 50, 1, 50, '#161e28');
+    pxRect(pole1X - 4, groundY - 48, 9, 1, '#161e28');
+    pxRect(pole1X - 3, groundY - 44, 7, 1, '#161e28');
+
+    // Pole 2
+    pxRect(pole2X, groundY - 45, 1, 45, '#161e28');
+    pxRect(pole2X - 3, groundY - 43, 7, 1, '#161e28');
+
+    // Cables between poles
+    for (let x = pole1X; x <= pole2X; x++) {
+      const t = (x - pole1X) / (pole2X - pole1X);
+      const sag = Math.sin(t * Math.PI) * 6;
+      pxRect(x, groundY - 47 + Math.floor(sag), 1, 1, 'rgba(30,45,60,0.7)');
+      pxRect(x, groundY - 43 + Math.floor(sag * 0.8), 1, 1, 'rgba(30,45,60,0.5)');
+    }
+
+    // Cable from main building to pole1
+    for (let x = mainBW; x <= pole1X; x++) {
+      const t = (x - mainBW) / (pole1X - mainBW);
+      const sag = Math.sin(t * Math.PI) * 8;
+      pxRect(x, groundY - 42 + Math.floor(sag), 1, 1, 'rgba(25,40,55,0.6)');
+    }
+
+    // --- GROUND PLATFORM ---
+    // Main rooftop floor
+    pxRect(0, groundY, sceneW, 2, '#00ff88');
+    pxRect(0, groundY + 2, sceneW, 28, '#0a0e14');
+
+    // Green accent lines on floor
+    for (let x = 0; x < sceneW; x += 8) {
+      pxRect(x, groundY + 2, 4, 1, 'rgba(0,255,136,0.15)');
+    }
+
+    // Floor grid pattern
+    for (let x = 0; x < sceneW; x += 12) {
+      pxRect(x, groundY + 4, 1, 20, 'rgba(0,255,136,0.04)');
+    }
+
+    // --- PIXEL HERO ---
+    const heroX = Math.floor(sceneW * 0.45);
+    const heroY = groundY - 12;
+
+    // Feet
+    pxRect(heroX - 1, heroY + 10, 2, 2, '#1a1a2e');
+    pxRect(heroX + 2, heroY + 10, 2, 2, '#1a1a2e');
+    // Legs
+    pxRect(heroX, heroY + 7, 1, 3, '#2a2a44');
+    pxRect(heroX + 2, heroY + 7, 1, 3, '#2a2a44');
+    // Body
+    pxRect(heroX - 1, heroY + 3, 5, 4, '#2a3a4a');
+    // Arms
+    pxRect(heroX - 2, heroY + 4, 1, 3, '#2a3a4a');
+    pxRect(heroX + 4, heroY + 4, 1, 3, '#2a3a4a');
+    // Head
+    pxRect(heroX, heroY, 3, 3, '#d4a574');
+    // Hair
+    pxRect(heroX - 1, heroY - 1, 5, 2, '#1a1a2e');
+    // Eyes
+    pxRect(heroX + 1, heroY + 1, 1, 1, '#00ff88');
+    // Visor glow
+    pxRect(heroX, heroY + 1, 3, 1, 'rgba(0,255,136,0.2)');
+    // Cape / scarf
+    pxRect(heroX + 4, heroY + 3, 2, 1, '#ff88cc');
+    pxRect(heroX + 5, heroY + 4, 2, 1, '#ff88cc');
+    pxRect(heroX + 6, heroY + 5, 1, 1, '#cc6699');
+
+    // --- SMALL STRUCTURES ---
+    // AC unit / box on rooftop
+    const acX = Math.floor(sceneW * 0.6);
+    pxRect(acX, groundY - 6, 8, 6, '#0d1520');
+    pxRect(acX + 1, groundY - 5, 2, 2, 'rgba(0,255,136,0.1)');
+    pxRect(acX + 5, groundY - 5, 1, 1, '#ff2d55');
+
+    // Small structure right
+    const smX = Math.floor(sceneW * 0.82);
+    pxRect(smX, groundY - 10, 12, 10, '#0a0f18');
+    pxRect(smX + 2, groundY - 8, 3, 4, 'rgba(100,180,220,0.06)');
+    pxRect(smX + 7, groundY - 8, 3, 4, 'rgba(100,180,220,0.06)');
+    // Antenna
+    pxRect(smX + 6, groundY - 16, 1, 6, '#161e28');
+    pxRect(smX + 6, groundY - 17, 1, 1, '#00ff88');
+
+    // --- STARS ---
+    for (let i = 0; i < 40; i++) {
+      const sx = Math.floor(Math.random() * sceneW);
+      const sy = Math.floor(Math.random() * (groundY * 0.35));
+      const alpha = 0.1 + Math.random() * 0.25;
+      pxRect(sx, sy, 1, 1, `rgba(200,230,255,${alpha})`);
+    }
+
+    // --- DISTANT SIGNAL LIGHTS ---
+    const lights = [
+      { x: Math.floor(sceneW * 0.15), y: groundY - 65 },
+      { x: Math.floor(sceneW * 0.4), y: groundY - 75 },
+      { x: Math.floor(sceneW * 0.65), y: groundY - 55 },
+      { x: Math.floor(sceneW * 0.85), y: groundY - 60 },
+    ];
+    lights.forEach(l => {
+      const c = Math.random() > 0.5 ? '#ff2d55' : '#00ff88';
+      pxRect(l.x, l.y, 1, 1, c);
+    });
+  }
+
+  window.addEventListener('resize', resizeScene);
+  resizeScene();
+
+  // ============================================
+  // SURVEILLANCE CAMERA RENDERER
+  // ============================================
+  const camCanvas = document.getElementById('camera-canvas');
+  const cctx = camCanvas.getContext('2d');
+  let cameraAngle = 0; // -1 to 1
+
+  function drawCamera(angle) {
+    const W = 120, H = 100;
+    cctx.clearRect(0, 0, W, H);
+    cctx.imageSmoothingEnabled = false;
+
+    // Support pole
+    cctx.fillStyle = '#1a2535';
+    cctx.fillRect(10, 20, 4, 80);
+
+    // Mounting bracket
+    cctx.fillStyle = '#1a2535';
+    cctx.fillRect(14, 28, 16, 4);
+    cctx.fillRect(14, 24, 4, 8);
+
+    // Camera body (rotates with angle)
+    cctx.save();
+    cctx.translate(38, 32);
+    cctx.rotate(angle * 0.35);
+
+    // Body
+    cctx.fillStyle = '#0d1520';
+    cctx.fillRect(-8, -6, 28, 14);
+
+    // Lens housing
+    cctx.fillStyle = '#151d28';
+    cctx.fillRect(18, -4, 8, 10);
+
+    // Lens glass
+    const lensGlow = Math.abs(Math.sin(Date.now() * 0.002)) * 0.3 + 0.2;
+    cctx.fillStyle = `rgba(0,255,136,${lensGlow})`;
+    cctx.fillRect(24, -2, 4, 6);
+
+    // Lens dot
+    cctx.fillStyle = '#00ff88';
+    cctx.fillRect(26, 0, 2, 2);
+
+    // Top detail
+    cctx.fillStyle = '#1a2535';
+    cctx.fillRect(-4, -8, 20, 2);
+
+    // Status LED
+    const ledOn = Math.sin(Date.now() * 0.003) > 0;
+    cctx.fillStyle = ledOn ? '#ff2d55' : '#330808';
+    cctx.fillRect(2, -10, 2, 2);
+
+    // IR emitters
+    cctx.fillStyle = 'rgba(255,45,85,0.15)';
+    cctx.fillRect(20, -3, 2, 2);
+    cctx.fillRect(20, 3, 2, 2);
+
+    cctx.restore();
+
+    // Signal waves from lens (subtle)
+    if (Math.random() > 0.5) {
+      const waveAlpha = 0.05 + Math.random() * 0.08;
+      cctx.strokeStyle = `rgba(0,255,136,${waveAlpha})`;
+      cctx.lineWidth = 1;
+      cctx.beginPath();
+      const waveX = 70 + angle * 10;
+      const waveR = 8 + Math.random() * 12;
+      cctx.arc(waveX, 32, waveR, -0.5, 0.5);
+      cctx.stroke();
+    }
+
+    // Label
+    cctx.fillStyle = 'rgba(0,255,136,0.4)';
+    cctx.font = '7px monospace';
+    cctx.fillText('CAM-01', 4, 96);
+  }
+
+  // ============================================
+  // SCROLL TRACKING — CAMERA BEHAVIOR
+  // ============================================
+  const sections = document.querySelectorAll('.section');
+  let scrollProgress = 0;
+
+  function onScroll() {
+    const scrollTop = window.scrollY;
+    const docHeight = document.body.scrollHeight - window.innerHeight;
+    scrollProgress = Math.min(1, Math.max(0, scrollTop / docHeight));
+
+    // Camera angle follows scroll
+    cameraAngle = -0.8 + scrollProgress * 1.6;
+
+    // Camera assembly subtle vertical shift
+    const camEl = document.getElementById('camera-assembly');
+    const camShiftY = scrollProgress * 40;
+    camEl.style.transform = `translateY(${camShiftY}px)`;
+
+    // Scan beam activation during scroll
+    const scanBeam = document.getElementById('scan-beam');
+    if (scrollProgress > 0.05 && scrollProgress < 0.95) {
+      scanBeam.classList.add('active');
+    } else {
+      scanBeam.classList.remove('active');
+    }
+
+    // Section reveal
+    sections.forEach(sec => {
+      const reveals = sec.querySelectorAll('.reveal');
+      reveals.forEach(el => {
+        const rect = el.getBoundingClientRect();
+        if (rect.top < window.innerHeight * 0.85) {
+          el.classList.add('visible');
+        }
+      });
+    });
+
+    // Draw connection lines from camera to active sections
+    drawConnectionLines();
+  }
+
+  window.addEventListener('scroll', onScroll, { passive: true });
+  onScroll();
+
+  // ============================================
+  // CONNECTION LINES SVG
+  // ============================================
+  const connSVG = document.getElementById('connection-lines');
+  function drawConnectionLines() {
+    const camEl = document.getElementById('camera-assembly');
+    const camRect = camEl.getBoundingClientRect();
+    const camX = camRect.left + camRect.width / 2;
+    const camY = camRect.top + camRect.height / 2;
+
+    let paths = '';
+    sections.forEach(sec => {
+      const rect = sec.getBoundingClientRect();
+      const inView = rect.top < window.innerHeight && rect.bottom > 0;
+      if (inView) {
+        const secCenterX = rect.left + rect.width / 2;
+        const secCenterY = rect.top + 60;
+        const alpha = 0.06;
+        paths += `<line x1="${camX}" y1="${camY}" x2="${secCenterX}" y2="${secCenterY}"
+                   stroke="rgba(0,255,136,${alpha})" stroke-width="1" stroke-dasharray="4,8"/>`;
+      }
+    });
+    connSVG.innerHTML = paths;
+    connSVG.setAttribute('width', window.innerWidth);
+    connSVG.setAttribute('height', window.innerHeight);
+  }
+
+  // ============================================
+  // CAMERA ANIMATION LOOP
+  // ============================================
+  function animateCamera() {
+    drawCamera(cameraAngle);
+    requestAnimationFrame(animateCamera);
+  }
+  animateCamera();
+
+  // ============================================
+  // PARTICLE SYSTEM
+  // ============================================
+  const particleCanvas = document.getElementById('particles');
+  const pctx = particleCanvas.getContext('2d');
+  let particles = [];
+
+  function resizeParticles() {
+    particleCanvas.width = window.innerWidth;
+    particleCanvas.height = window.innerHeight;
+  }
+  window.addEventListener('resize', resizeParticles);
+  resizeParticles();
+
+  class Particle {
+    constructor() {
+      this.reset();
+    }
+    reset() {
+      this.x = Math.random() * particleCanvas.width;
+      this.y = Math.random() * particleCanvas.height;
+      this.vx = (Math.random() - 0.5) * 0.3;
+      this.vy = -Math.random() * 0.4 - 0.1;
+      this.life = Math.random() * 200 + 100;
+      this.maxLife = this.life;
+      this.size = Math.random() * 2 + 0.5;
+      this.color = Math.random() > 0.8 ? '#00ff88' : '#4488aa';
+    }
+    update() {
+      this.x += this.vx;
+      this.y += this.vy;
+      this.life--;
+      if (this.life <= 0) this.reset();
+    }
+    draw() {
+      const alpha = (this.life / this.maxLife) * 0.15;
+      pctx.fillStyle = this.color;
+      pctx.globalAlpha = alpha;
+      pctx.fillRect(this.x, this.y, this.size, this.size);
+    }
+  }
+
+  for (let i = 0; i < 60; i++) {
+    particles.push(new Particle());
+  }
+
+  function animateParticles() {
+    pctx.clearRect(0, 0, particleCanvas.width, particleCanvas.height);
+    pctx.globalAlpha = 1;
+    particles.forEach(p => {
+      p.update();
+      p.draw();
+    });
+    pctx.globalAlpha = 1;
+    requestAnimationFrame(animateParticles);
+  }
+  animateParticles();
+
+  // ============================================
+  // CONNECT BUTTON EFFECT
+  // ============================================
+  window.connectToNetwork = function() {
+    const btn = document.getElementById('btn-connect');
+    btn.textContent = '◈ CONNECTING...';
+    btn.style.background = '#ffaa44';
+
+    setTimeout(() => {
+      btn.textContent = '● CONNECTED';
+      btn.style.background = '#00ff88';
+
+      // Add activity
+      addActivity('YOU', 'connected to the network');
+
+      setTimeout(() => {
+        document.getElementById('sec-status').scrollIntoView({ behavior: 'smooth' });
+      }, 800);
+    }, 1500);
+  };
+
+  // ============================================
+  // LIVE ACTIVITY FEED ADDITIONS
+  // ============================================
+  const activityMessages = [
+    { user: 'PHANTOM-PC', text: 'pinged gateway — <span class="highlight">1ms</span>' },
+    { user: 'ROOFTOP-CAM', text: 'motion detected — sector 4' },
+    { user: 'VOID-SERVER', text: 'backup cycle complete' },
+    { user: 'NEON-MOBILE', text: 'joined <span class="highlight">#ROOFTOP-GENERAL</span>' },
+    { user: 'CIPHER-LAPTOP', text: 'key rotation — <span class="highlight">complete</span>' },
+    { user: 'GRID-NODE-7', text: 'sensor data broadcast — <span class="highlight">OK</span>' },
+    { user: 'ROOFTOP-CAM', text: 'scan pulse — <span class="highlight">7 hosts</span>' },
+    { user: 'PHANTOM-PC', text: 'downloaded <span class="highlight">pixel_assets.zip</span>' },
+  ];
+  let activityTime = 16;
+
+  function addActivity(user, text) {
+    const feed = document.getElementById('activity-feed');
+    const item = document.createElement('div');
+    item.className = 'activity-item';
+    const timeStr = String(Math.floor(activityTime / 60)).padStart(2, '0') + ':' +
+                    String(activityTime % 60).padStart(2, '0');
+    item.innerHTML = `<span class="activity-time">${timeStr}</span>
+      <span class="activity-text"><span class="user">${user}</span> ${text}</span>`;
+    feed.appendChild(item);
+    feed.scrollTop = feed.scrollHeight;
+    activityTime += 2;
+  }
+
+  setInterval(() => {
+    const msg = activityMessages[Math.floor(Math.random() * activityMessages.length)];
+    addActivity(msg.user, msg.text);
+  }, 8000);
+
+  // ============================================
+  // FLICKERING STAT VALUES
+  // ============================================
+  setInterval(() => {
+    const devEl = document.getElementById('stat-devices');
+    const base = 7;
+    const fluct = Math.random() > 0.85 ? (Math.random() > 0.5 ? 1 : -1) : 0;
+    devEl.textContent = Math.max(5, base + fluct);
+  }, 5000);
+
+  // ============================================
+  // INITIAL REVEAL FOR FIRST SECTION
+  // ============================================
+  setTimeout(() => {
+    onScroll();
+  }, 300);
+
+})();
+</script>
+</body>
+</html>
